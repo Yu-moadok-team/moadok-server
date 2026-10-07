@@ -44,7 +44,7 @@ Gmail 결제 메일 자동 등록, 결제 전 알림, 해지 페이지 바로가
 | 데이터베이스 | MySQL 9.7 LTS |
 | 기타 | Bean Validation, Lombok, springdoc-openapi(Swagger, 도입 예정) |
 | 빌드 | Gradle (Groovy DSL) |
-| 클라이언트 | [moadok-team/android](https://github.com/moadok-team/android) (Kotlin, Jetpack Compose) |
+| 클라이언트 | [Yu-moadok-team/moadok-android](https://github.com/Yu-moadok-team/moadok-android) (Kotlin, Jetpack Compose) |
 
 ## 개발 환경
 
