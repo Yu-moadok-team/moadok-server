@@ -139,6 +139,9 @@ spring:
 
 ### 6. 실행 확인
 
+> 아래 확인은 **MySQL이 설치·실행 중인 PC** 기준입니다. Spring Data JPA가 서버 시작 시 DB에 접속하므로, MySQL이 꺼져 있으면 서버가 뜨지 않습니다([자주 나는 에러](#자주-나는-에러) 참고).
+> MySQL 없이 **빌드만 확인할 땐 `.\gradlew.bat assemble`** 을 사용합니다. (`bootRun`·`build`는 DB 접속이 필요)
+
 - 콘솔 로그에 **`Started ServerApplication`** 이 나오면 서버가 뜬 것입니다.
 - 브라우저에서 <http://localhost:8080> 에 접속했을 때 **Whitelabel Error Page**가 나오면 정상입니다. (아직 `/` 경로에 API가 없어서 나오는 화면)
 - Android 에뮬레이터에서는 `http://10.0.2.2:8080`으로 이 서버에 접속합니다.
@@ -150,7 +153,7 @@ spring:
 | `Cannot find a Java installation on your machine matching ... {languageVersion=21 ...}` | Java 21이 설치되지 않았습니다. [1번](#1-java-21-설치)의 설치 명령을 실행하고, IntelliJ의 **Gradle JVM을 21**로 설정합니다. |
 | `Access denied for user 'root'@'localhost'` | DB 계정·비밀번호가 틀렸습니다. `src/main/resources/application-secret.yml`의 username/password를 확인합니다. (파일 이름·위치, 들여쓰기도 확인) |
 | `Access denied for user ''@'localhost' (using password: NO)` | `application-secret.yml`이 없거나 값이 비어 있습니다. [4번](#4-비밀-설정-파일-만들기)대로 `.example`을 복사해 만들었는지, 파일 이름에 `.example`이 남아 있지 않은지 확인합니다. |
-| `Communications link failure` (로그 끝에 `Unable to determine Dialect without JDBC metadata`가 함께 나옴) | MySQL이 실행 중이 아닙니다. `Win + R` → `services.msc` → **MySQL97** 등 이름이 `MySQL`로 시작하는 서비스(설치 시 지정한 이름)가 *실행 중*인지 확인하고, 아니면 *시작*합니다. 마지막 줄의 Dialect 에러는 DB에 접속하지 못해서 따라 나오는 메시지입니다. |
+| `Communications link failure` (로그 끝에 `Unable to determine Dialect without JDBC metadata`, `Application run failed`가 함께 나옴) | MySQL이 설치되지 않았거나 꺼져 있습니다. JPA가 서버 시작 시 DB에 접속하기 때문에 MySQL이 꺼져 있으면 서버 실행(`bootRun`, IntelliJ ▶)이 실패합니다. `Win + R` → `services.msc` → **MySQL97** 등 이름이 `MySQL`로 시작하는 서비스(설치 시 지정한 이름)가 *실행 중*인지 확인하고, 아니면 *시작*합니다. 마지막 줄의 Dialect 에러는 DB에 접속하지 못해서 따라 나오는 메시지입니다. |
 | `Public Key Retrieval is not allowed` | MySQL 재시작 직후 등에 나올 수 있는 MySQL 인증 관련 에러입니다. 나오면 BE에 알려 주세요. (`application.yml`의 DB URL에 `allowPublicKeyRetrieval=true` 옵션을 추가해 해결) |
 | `.\gradlew.bat build` 가 테스트에서 실패 | `build`는 테스트(`ServerApplicationTests`)까지 실행하는데, 테스트가 DB에 접속하므로 MySQL이 없으면 실패합니다. **빌드만 확인할 땐 `.\gradlew.bat assemble`** 을 사용합니다. |
 | 커밋 시 `LF will be replaced by CRLF` 경고 | 줄바꿈 변환 안내일 뿐이라 **무시해도 됩니다.** (`.gitattributes`로 관리) |
