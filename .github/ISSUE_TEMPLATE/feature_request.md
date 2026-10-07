@@ -6,10 +6,13 @@ labels: feature
 assignees: ''
 ---
 
+<!-- 제목 예시: [FEAT] FN-08 구독 수동 등록 -->
+
 ## 관련 기능
 
 - 기능 ID: FN-
 - 관련 화면: SCR-
+- 담당: (FE1 / FE2 / BE1 / BE2)
 - 목표 주차:
 
 ## 작업 내용
@@ -25,4 +28,4 @@ assignees: ''
 
 ## 참고 사항
 
-<!-- 관련 결정 사항(D-xx), 디자인, API 명세 등 -->
+<!-- 관련 결정 사항(D-xx), 디자인, API 명세(docs/API_CONVENTIONS.md) 등 -->
