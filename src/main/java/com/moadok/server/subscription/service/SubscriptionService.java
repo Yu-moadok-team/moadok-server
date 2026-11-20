@@ -1,8 +1,9 @@
 package com.moadok.server.subscription.service;
 
+import com.moadok.server.common.exception.BusinessException;
+import com.moadok.server.common.exception.ErrorCode;
 import com.moadok.server.subscription.domain.Subscription;
 import com.moadok.server.subscription.domain.SubscriptionStatus;
-import com.moadok.server.subscription.dto.SubscriptionBatchItemRequest;
 import com.moadok.server.subscription.dto.SubscriptionBatchRequest;
 import com.moadok.server.subscription.dto.SubscriptionBatchResponse;
 import com.moadok.server.subscription.dto.SubscriptionCreateRequest;
@@ -47,5 +48,12 @@ public class SubscriptionService {
         return subscriptions.stream()
                 .map(SubscriptionResponse::from)
                 .toList();
+    }
+
+    // 없거나 내 구독이 아니면 404 (다른 사람 구독의 존재 여부를 알려 주지 않음)
+    public SubscriptionResponse findById(Long id) {
+        Subscription subscription = subscriptionRepository.findByIdAndUserId(id, TEMP_USER_ID)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return SubscriptionResponse.from(subscription);
     }
 }
