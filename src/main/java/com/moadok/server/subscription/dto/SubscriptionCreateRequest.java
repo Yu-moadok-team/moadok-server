@@ -18,7 +18,7 @@ public record SubscriptionCreateRequest(
         @Size(max = 30, message = "서비스명은 30자 이하여야 합니다")
         String serviceName,
 
-        @Size(max = 500, message = "아이콘 주소가 너무 길어요")
+        @Size(max = 500, message = "아이콘 주소가 너무 깁니다")
         String iconUrl,
 
         @Size(max = 3, message = "통화 코드는 3자여야 합니다")
