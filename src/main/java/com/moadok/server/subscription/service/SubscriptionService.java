@@ -2,7 +2,12 @@ package com.moadok.server.subscription.service;
 
 import com.moadok.server.common.exception.BusinessException;
 import com.moadok.server.common.exception.ErrorCode;
+import com.moadok.server.subscription.domain.Payment;
 import com.moadok.server.subscription.domain.Subscription;
+import com.moadok.server.subscription.dto.PaymentResponse;
+import com.moadok.server.subscription.repository.PaymentRepository;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import com.moadok.server.subscription.domain.SubscriptionStatus;
 import com.moadok.server.subscription.dto.SubscriptionBatchRequest;
 import com.moadok.server.subscription.dto.SubscriptionBatchResponse;
@@ -20,9 +25,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class SubscriptionService {
 
     // TODO: JWT 인증 구현 후 로그인한 사용자 ID로 교체
-    private static final Long TEMP_USER_ID = 1L;
+    static final Long TEMP_USER_ID = 1L;
 
     private final SubscriptionRepository subscriptionRepository;
+    private final PaymentRepository paymentRepository;
 
     @Transactional
     public SubscriptionResponse create(SubscriptionCreateRequest request) {
@@ -50,10 +56,75 @@ public class SubscriptionService {
                 .toList();
     }
 
-    // 없거나 내 구독이 아니면 404 (다른 사람 구독의 존재 여부를 알려 주지 않음)
+
     public SubscriptionResponse findById(Long id) {
-        Subscription subscription = subscriptionRepository.findByIdAndUserId(id, TEMP_USER_ID)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return SubscriptionResponse.from(findOwned(id));
+    }
+
+    @Transactional
+    public SubscriptionResponse update(Long id, SubscriptionCreateRequest request) {
+        Subscription subscription = lockOwned(id);
+        recordDue(subscription, today());
+        subscription.updateDetails(request.toEntity(TEMP_USER_ID));
         return SubscriptionResponse.from(subscription);
+    }
+
+    @Transactional
+    public SubscriptionResponse changeStatus(Long id, SubscriptionStatus status) {
+        if (status != SubscriptionStatus.CANCELED) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        Subscription subscription = lockOwned(id);
+        LocalDate date = today();
+        recordDue(subscription, date);
+        subscription.cancel(date);
+        return SubscriptionResponse.from(subscription);
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        Subscription subscription = lockOwned(id);
+        paymentRepository.deleteAllBySubscriptionId(id);
+        paymentRepository.flush();
+        subscriptionRepository.delete(subscription);
+    }
+
+    public List<PaymentResponse> payments(Long id) {
+        findOwned(id);
+        return paymentRepository.findTop3BySubscriptionIdOrderByPaymentDateDesc(id)
+                .stream().map(PaymentResponse::from).toList();
+    }
+
+    @Transactional
+    public void recordDue(Long id, LocalDate date) {
+        subscriptionRepository.findLockedById(id)
+                .ifPresent(subscription -> recordDue(subscription, date));
+    }
+
+    private void recordDue(Subscription subscription, LocalDate date) {
+        if (subscription.getStatus() != SubscriptionStatus.ACTIVE) {
+            return;
+        }
+        while (subscription.getNextPaymentDate().isBefore(date)) {
+            if (!paymentRepository.existsBySubscriptionIdAndPaymentDate(
+                    subscription.getId(), subscription.getNextPaymentDate())) {
+                paymentRepository.save(new Payment(subscription));
+            }
+            subscription.advancePaymentDate();
+        }
+    }
+
+    private Subscription findOwned(Long id) {
+        return subscriptionRepository.findByIdAndUserId(id, TEMP_USER_ID)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+
+    private Subscription lockOwned(Long id) {
+        return subscriptionRepository.findLockedByIdAndUserId(id, TEMP_USER_ID)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+
+    static LocalDate today() {
+        return LocalDate.now(ZoneId.of("Asia/Seoul"));
     }
 }
