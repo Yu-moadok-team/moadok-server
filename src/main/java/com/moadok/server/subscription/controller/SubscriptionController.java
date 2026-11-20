@@ -1,6 +1,8 @@
 package com.moadok.server.subscription.controller;
 
 import com.moadok.server.subscription.domain.SubscriptionStatus;
+import com.moadok.server.subscription.dto.SubscriptionBatchRequest;
+import com.moadok.server.subscription.dto.SubscriptionBatchResponse;
 import com.moadok.server.subscription.dto.SubscriptionCreateRequest;
 import com.moadok.server.subscription.dto.SubscriptionResponse;
 import com.moadok.server.subscription.service.SubscriptionService;
@@ -27,6 +29,13 @@ public class SubscriptionController {
     @ResponseStatus(HttpStatus.CREATED)
     public SubscriptionResponse create(@Valid @RequestBody SubscriptionCreateRequest request) {
         return subscriptionService.create(request);
+    }
+
+    @PostMapping("/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SubscriptionBatchResponse createBatch(
+            @Valid @RequestBody SubscriptionBatchRequest request) {
+        return subscriptionService.createBatch(request);
     }
 
     @GetMapping

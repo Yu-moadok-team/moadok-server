@@ -2,6 +2,9 @@ package com.moadok.server.subscription.service;
 
 import com.moadok.server.subscription.domain.Subscription;
 import com.moadok.server.subscription.domain.SubscriptionStatus;
+import com.moadok.server.subscription.dto.SubscriptionBatchItemRequest;
+import com.moadok.server.subscription.dto.SubscriptionBatchRequest;
+import com.moadok.server.subscription.dto.SubscriptionBatchResponse;
 import com.moadok.server.subscription.dto.SubscriptionCreateRequest;
 import com.moadok.server.subscription.dto.SubscriptionResponse;
 import com.moadok.server.subscription.repository.SubscriptionRepository;
@@ -24,6 +27,16 @@ public class SubscriptionService {
     public SubscriptionResponse create(SubscriptionCreateRequest request) {
         Subscription saved = subscriptionRepository.save(request.toEntity(TEMP_USER_ID));
         return SubscriptionResponse.from(saved);
+    }
+
+    // 전부 저장하거나 전부 저장하지 않음 (중간에 예외가 나면 롤백)
+    @Transactional
+    public SubscriptionBatchResponse createBatch(SubscriptionBatchRequest request) {
+        List<Subscription> entities = request.subscriptions().stream()
+                .map(item -> item.toEntity(TEMP_USER_ID))
+                .toList();
+        List<Subscription> saved = subscriptionRepository.saveAll(entities);
+        return SubscriptionBatchResponse.from(saved);
     }
 
     public List<SubscriptionResponse> findAll(SubscriptionStatus status) {
