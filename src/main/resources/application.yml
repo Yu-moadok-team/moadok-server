@@ -12,3 +12,8 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: true
+# FN-01: 액세스 JWT 서명용 비밀값은 환경 변수로만 주입합니다.
+moadok:
+  auth:
+    jwt-secret: ${MOADOK_JWT_SECRET:}
+    issuer: moadok-server
