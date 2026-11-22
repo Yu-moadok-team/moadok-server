@@ -28,6 +28,9 @@ public class UserAccount {
     @Column(length = 100)
     private String passwordHash;
 
+    @Column(length = 255, unique = true)
+    private String googleSubject;
+
     @Column(nullable = false)
     private int tokenVersion;
 
@@ -35,8 +38,13 @@ public class UserAccount {
     private LocalDateTime createdAt;
 
     public UserAccount(String email, String passwordHash) {
+        this(email, passwordHash, null);
+    }
+
+    public UserAccount(String email, String passwordHash, String googleSubject) {
         this.email = email;
         this.passwordHash = passwordHash;
+        this.googleSubject = googleSubject;
         this.tokenVersion = 0;
     }
 

@@ -1,6 +1,7 @@
 package com.moadok.server.auth;
 
 import com.moadok.server.auth.AuthDtos.AuthResponse;
+import com.moadok.server.auth.AuthDtos.GoogleLoginRequest;
 import com.moadok.server.auth.AuthDtos.LoginRequest;
 import com.moadok.server.auth.AuthDtos.SignUpRequest;
 import jakarta.validation.Valid;
@@ -27,5 +28,10 @@ public class AuthController {
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request) {
         return service.login(request);
+    }
+
+    @PostMapping("/google")
+    public AuthResponse google(@Valid @RequestBody GoogleLoginRequest request) {
+        return service.google(request);
     }
 }
