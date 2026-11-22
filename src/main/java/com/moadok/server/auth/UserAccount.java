@@ -40,6 +40,10 @@ public class UserAccount {
         this.tokenVersion = 0;
     }
 
+    public void revokeSessions() {
+        tokenVersion++;
+    }
+
     @PrePersist
     void onCreate() {
         createdAt = LocalDateTime.now(ZoneId.of("Asia/Seoul")).withNano(0);

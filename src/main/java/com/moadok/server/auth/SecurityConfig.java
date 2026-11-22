@@ -1,5 +1,7 @@
 package com.moadok.server.auth;
 
+import com.moadok.server.common.exception.ErrorCode;
+import com.moadok.server.common.exception.ErrorResponse;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.nimbusds.jose.proc.SecurityContext;
 import java.nio.charset.StandardCharsets;
@@ -9,16 +11,34 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import tools.jackson.databind.ObjectMapper;
 
 @Configuration
 public class SecurityConfig {
+    private final UserRepository users;
+
+    public SecurityConfig(UserRepository users) {
+        this.users = users;
+    }
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder(12);
@@ -37,16 +57,65 @@ public class SecurityConfig {
         return new NimbusJwtEncoder(new ImmutableSecret<SecurityContext>(jwtKey));
     }
 
-    // FN-01 PR에서는 회원가입/로그인만 개방한다.
-    // 기존 BE2 API의 인증/소유권 정책은 FN-03 통합 시 별도 적용한다.
     @Bean
-    SecurityFilterChain authSecurityFilterChain(HttpSecurity http) throws Exception {
-        http.securityMatcher("/api/auth/**")
-            .csrf(csrf -> csrf.disable())
-            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth -> auth
-                    .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
-                    .anyRequest().denyAll());
+    JwtDecoder jwtDecoder(SecretKey jwtKey,
+                          @Value("${moadok.auth.issuer:moadok-server}") String issuer) {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtKey)
+                .macAlgorithm(MacAlgorithm.HS256).build();
+        OAuth2TokenValidator<Jwt> accountValidator = jwt -> {
+            try {
+                if (!"access".equals(jwt.getClaimAsString("kind"))) {
+                    return invalid();
+                }
+                Long userId = Long.parseLong(jwt.getSubject());
+                Number version = jwt.getClaim("ver");
+                if (userId <= 0 || version == null) {
+                    return invalid();
+                }
+                boolean valid = users.findById(userId)
+                        .filter(user -> user.getTokenVersion() == version.intValue())
+                        .isPresent();
+                return valid ? OAuth2TokenValidatorResult.success() : invalid();
+            } catch (RuntimeException e) {
+                return invalid();
+            }
+        };
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(issuer), accountValidator));
+        return decoder;
+    }
+
+    private static OAuth2TokenValidatorResult invalid() {
+        return OAuth2TokenValidatorResult.failure(
+                new OAuth2Error("invalid_token", "JWT 사용 불가", null));
+    }
+
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper mapper) throws Exception {
+        http.csrf(csrf -> csrf.disable())
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        // FN-02가 추후 병합될 때 Google 로그인에도 익명 접근을 허용합니다.
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/auth/signup", "/api/auth/login",
+                                "/api/auth/google", "/api/auth/refresh").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/images/**").permitAll()
+                        .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .anyRequest().authenticated())
+                .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((req, res, err) -> {
+                            res.setStatus(401);
+                            res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            res.setCharacterEncoding("UTF-8");
+                            mapper.writeValue(res.getWriter(), ErrorResponse.of(ErrorCode.UNAUTHORIZED));
+                        })
+                        .accessDeniedHandler((req, res, err) -> {
+                            res.setStatus(403);
+                            res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            res.setCharacterEncoding("UTF-8");
+                            mapper.writeValue(res.getWriter(), ErrorResponse.of(ErrorCode.FORBIDDEN));
+                        }));
         return http.build();
     }
 }
