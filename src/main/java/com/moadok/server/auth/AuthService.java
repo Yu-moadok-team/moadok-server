@@ -1,0 +1,87 @@
+package com.moadok.server.auth;
+
+import com.moadok.server.auth.AuthDtos.AuthResponse;
+import com.moadok.server.auth.AuthDtos.LoginRequest;
+import com.moadok.server.auth.AuthDtos.SignUpRequest;
+import com.moadok.server.common.exception.BusinessException;
+import com.moadok.server.common.exception.ErrorCode;
+import com.moadok.server.profile.ProfileService;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class AuthService {
+    private static final Duration REFRESH_TTL = Duration.ofDays(30);
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final UserRepository users;
+    private final RefreshSessionRepository refreshSessions;
+    private final PasswordEncoder passwords;
+    private final JwtService jwt;
+    private final ProfileService profiles;
+
+    @Transactional
+    public AuthResponse signup(SignUpRequest req) {
+        if (!Objects.equals(req.password(), req.passwordConfirm())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "비밀번호가 일치하지 않아요");
+        }
+        if (req.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT,
+                    "비밀번호는 UTF-8 기준 72바이트 이하여야 합니다");
+        }
+        String email = normalize(req.email());
+        if (users.existsByEmail(email)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
+        }
+        UserAccount user = users.saveAndFlush(new UserAccount(email, passwords.encode(req.password())));
+        profiles.initialize(user.getId(), req.name().strip());
+        return issueTokens(user, true);
+    }
+
+    @Transactional
+    public AuthResponse login(LoginRequest req) {
+        UserAccount user = users.findByEmail(normalize(req.email()))
+                .orElseThrow(() -> new BusinessException(ErrorCode.LOGIN_FAILED));
+        if (user.getPasswordHash() == null
+                || !passwords.matches(req.password(), user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.LOGIN_FAILED);
+        }
+        return issueTokens(user, false);
+    }
+
+    private AuthResponse issueTokens(UserAccount user, boolean newUser) {
+        byte[] random = new byte[48];
+        RANDOM.nextBytes(random);
+        String refreshToken = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
+        refreshSessions.save(new RefreshSession(user.getId(), hash(refreshToken),
+                Instant.now().plus(REFRESH_TTL)));
+        return new AuthResponse(user.getId(), user.getEmail(), jwt.issue(user), refreshToken,
+                "Bearer", JwtService.ACCESS_SECONDS, newUser);
+    }
+
+    static String hash(String token) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String normalize(String email) {
+        return email.strip().toLowerCase(Locale.ROOT);
+    }
+}
