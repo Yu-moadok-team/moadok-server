@@ -1,6 +1,7 @@
 package com.moadok.server.auth;
 
 import com.moadok.server.auth.AuthDtos.AuthResponse;
+import com.moadok.server.auth.AuthDtos.GoogleLoginRequest;
 import com.moadok.server.auth.AuthDtos.LoginRequest;
 import com.moadok.server.auth.AuthDtos.SignUpRequest;
 import com.moadok.server.common.exception.BusinessException;
@@ -30,6 +31,7 @@ public class AuthService {
     private final RefreshSessionRepository refreshSessions;
     private final PasswordEncoder passwords;
     private final JwtService jwt;
+    private final GoogleIdentityVerifier googleVerifier;
     private final ProfileService profiles;
 
     @Transactional
@@ -59,6 +61,36 @@ public class AuthService {
             throw new BusinessException(ErrorCode.LOGIN_FAILED);
         }
         return issueTokens(user, false);
+    }
+
+
+    @Transactional
+    public AuthResponse google(GoogleLoginRequest request) {
+        GoogleIdentityVerifier.GoogleIdentity identity = googleVerifier.verify(request.idToken());
+        UserAccount user = users.findByGoogleSubject(identity.subject()).orElse(null);
+        boolean newUser = false;
+
+        if (user == null) {
+            String email = normalize(identity.email());
+            // 기존 비밀번호 계정은 명시적인 연동 동의 없이 자동 연결하지 않는다.
+            if (users.existsByEmail(email)) {
+                throw new BusinessException(ErrorCode.LOGIN_FAILED,
+                        "이미 가입된 이메일입니다. 이메일 로그인 후 계정 연결이 필요합니다");
+            }
+            user = users.saveAndFlush(new UserAccount(email, null, identity.subject()));
+            newUser = true;
+            String name = identity.name();
+            if (name == null || name.isBlank()) {
+                name = "사용자";
+            } else {
+                name = name.strip();
+                if (name.length() > 20) {
+                    name = name.substring(0, 20);
+                }
+            }
+            profiles.initialize(user.getId(), name);
+        }
+        return issueTokens(user, newUser);
     }
 
     private AuthResponse issueTokens(UserAccount user, boolean newUser) {

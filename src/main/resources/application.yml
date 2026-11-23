@@ -17,3 +17,4 @@ moadok:
   auth:
     jwt-secret: ${MOADOK_JWT_SECRET:}
     issuer: moadok-server
+    google-client-id: ${MOADOK_GOOGLE_CLIENT_ID:}
