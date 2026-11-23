@@ -47,6 +47,10 @@ public class UserAccount {
         this.googleSubject = googleSubject;
         this.tokenVersion = 0;
     }
+  
+  public void revokeSessions() {
+        tokenVersion++;
+    }
 
     @PrePersist
     void onCreate() {

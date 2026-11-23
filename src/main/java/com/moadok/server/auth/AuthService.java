@@ -1,9 +1,10 @@
 package com.moadok.server.auth;
 
 import com.moadok.server.auth.AuthDtos.AuthResponse;
-import com.moadok.server.auth.AuthDtos.GoogleLoginRequest;
 import com.moadok.server.auth.AuthDtos.LoginRequest;
 import com.moadok.server.auth.AuthDtos.SignUpRequest;
+import com.moadok.server.auth.AuthDtos.RefreshRequest;
+import com.moadok.server.auth.AuthDtos.GoogleLoginRequest;
 import com.moadok.server.common.exception.BusinessException;
 import com.moadok.server.common.exception.ErrorCode;
 import com.moadok.server.profile.ProfileService;
@@ -64,6 +65,29 @@ public class AuthService {
     }
 
 
+    @Transactional
+    public AuthResponse refresh(RefreshRequest request) {
+        RefreshSession session = refreshSessions.findByTokenHash(hash(request.refreshToken()))
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        if (!session.usable(Instant.now())) {
+            throw new BusinessException(ErrorCode.TOKEN_EXPIRED);
+        }
+        UserAccount user = users.findById(session.getUserId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        // 기존 Refresh Token 회전: 동일 토큰으로 재발급은 다시 허용하지 않음.
+        session.revoke();
+        return issueTokens(user, false);
+    }
+
+    @Transactional
+    public void logout(Long userId) {
+        UserAccount user = users.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        // 이후 발급 전 Access Token도 tokenVersion 불일치로 거부됨.
+        user.revokeSessions();
+        refreshSessions.deleteAllByUserId(userId);
+    }
+  
     @Transactional
     public AuthResponse google(GoogleLoginRequest request) {
         GoogleIdentityVerifier.GoogleIdentity identity = googleVerifier.verify(request.idToken());
