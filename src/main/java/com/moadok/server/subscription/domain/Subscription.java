@@ -50,6 +50,9 @@ public class Subscription {
     @Column(nullable = false)
     private LocalDate nextPaymentDate;
 
+    // 기존 데이터는 최초 갱신 시 현재 결제일을 기준으로 삼습니다.
+    private Integer billingDay;
+
     @Column(length = 30)
     private String paymentMethod;
 
@@ -94,6 +97,41 @@ public class Subscription {
         this.status = SubscriptionStatus.ACTIVE;
         this.canceledDate = null;
         this.source = source;
+    }
+
+    public void updateDetails(Subscription details) {
+        serviceName = details.serviceName;
+        iconUrl = details.iconUrl;
+        currency = details.currency;
+        amount = details.amount;
+        if (billingCycle != details.billingCycle || !nextPaymentDate.equals(details.nextPaymentDate)) {
+            billingDay = null;
+        }
+        billingCycle = details.billingCycle;
+        nextPaymentDate = details.nextPaymentDate;
+        paymentMethod = details.paymentMethod;
+        startDate = details.startDate;
+        category = details.category;
+        memo = details.memo;
+    }
+
+    public void cancel(LocalDate date) {
+        if (status == SubscriptionStatus.ACTIVE) {
+            status = SubscriptionStatus.CANCELED;
+            canceledDate = date;
+        }
+    }
+
+    public void advancePaymentDate() {
+        if (billingDay == null) {
+            billingDay = nextPaymentDate.getDayOfMonth();
+        }
+        nextPaymentDate = followingPaymentDate(nextPaymentDate);
+    }
+
+    public LocalDate followingPaymentDate(LocalDate date) {
+        return billingCycle.advance(date, billingDay == null
+                ? nextPaymentDate.getDayOfMonth() : billingDay);
     }
 
     @PrePersist
