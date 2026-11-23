@@ -1,5 +1,6 @@
 package com.moadok.server.subscription.service;
 
+import com.moadok.server.auth.CurrentUser;
 import com.moadok.server.subscription.domain.Category;
 import com.moadok.server.subscription.domain.Payment;
 import com.moadok.server.subscription.domain.Subscription;
@@ -30,7 +31,7 @@ public class MonthlyStatisticsService {
     private final PaymentRepository payments;
 
     public MonthlyStatisticsResponse calculate(YearMonth month) {
-        Long userId = SubscriptionService.TEMP_USER_ID;
+        Long userId = CurrentUser.id();
         YearMonth previousMonth = month.minusMonths(1);
         LocalDate start = previousMonth.atDay(1);
         LocalDate end = month.plusMonths(1).atDay(1);

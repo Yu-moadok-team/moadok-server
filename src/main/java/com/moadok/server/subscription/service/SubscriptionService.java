@@ -1,20 +1,23 @@
 package com.moadok.server.subscription.service;
 
+import com.moadok.server.auth.CurrentUser;
 import com.moadok.server.common.exception.BusinessException;
 import com.moadok.server.common.exception.ErrorCode;
 import com.moadok.server.subscription.domain.Payment;
 import com.moadok.server.subscription.domain.Subscription;
-import com.moadok.server.subscription.dto.PaymentResponse;
-import com.moadok.server.subscription.repository.PaymentRepository;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import com.moadok.server.subscription.domain.SubscriptionStatus;
+import com.moadok.server.subscription.dto.PaymentResponse;
 import com.moadok.server.subscription.dto.SubscriptionBatchRequest;
 import com.moadok.server.subscription.dto.SubscriptionBatchResponse;
 import com.moadok.server.subscription.dto.SubscriptionCreateRequest;
 import com.moadok.server.subscription.dto.SubscriptionResponse;
+import com.moadok.server.subscription.repository.PaymentRepository;
 import com.moadok.server.subscription.repository.SubscriptionRepository;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,104 +27,144 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class SubscriptionService {
 
-    // TODO: JWT 인증 구현 후 로그인한 사용자 ID로 교체
-    static final Long TEMP_USER_ID = 1L;
-
     private final SubscriptionRepository subscriptionRepository;
     private final PaymentRepository paymentRepository;
 
+    // 구독 생성
     @Transactional
     public SubscriptionResponse create(SubscriptionCreateRequest request) {
-        Subscription saved = subscriptionRepository.save(request.toEntity(TEMP_USER_ID));
+        Long userId = CurrentUser.id();
+
+        Subscription saved = subscriptionRepository.save(
+                request.toEntity(userId)
+        );
+
         return SubscriptionResponse.from(saved);
     }
 
-    // 전부 저장하거나 전부 저장하지 않음 (중간에 예외가 나면 롤백)
+    // 구독 일괄 생성
     @Transactional
     public SubscriptionBatchResponse createBatch(SubscriptionBatchRequest request) {
+        Long userId = CurrentUser.id();
+
         List<Subscription> entities = request.subscriptions().stream()
-                .map(item -> item.toEntity(TEMP_USER_ID))
+                .map(item -> item.toEntity(userId))
                 .toList();
+
         List<Subscription> saved = subscriptionRepository.saveAll(entities);
+
         return SubscriptionBatchResponse.from(saved);
     }
 
+    // 로그인 회원의 구독 목록 조회
     public List<SubscriptionResponse> findAll(SubscriptionStatus status) {
+        Long userId = CurrentUser.id();
+
         List<Subscription> subscriptions = (status == null)
-                ? subscriptionRepository.findAllByUserIdOrderByNextPaymentDateAscIdAsc(TEMP_USER_ID)
+                ? subscriptionRepository.findAllByUserIdOrderByNextPaymentDateAscIdAsc(userId)
                 : subscriptionRepository.findAllByUserIdAndStatusOrderByNextPaymentDateAscIdAsc(
-                TEMP_USER_ID, status);
+                        userId, status
+                );
+
         return subscriptions.stream()
                 .map(SubscriptionResponse::from)
                 .toList();
     }
 
-
+    // 구독 상세 조회
     public SubscriptionResponse findById(Long id) {
         return SubscriptionResponse.from(findOwned(id));
     }
 
+    // 구독 수정
     @Transactional
     public SubscriptionResponse update(Long id, SubscriptionCreateRequest request) {
         Subscription subscription = lockOwned(id);
+
         recordDue(subscription, today());
-        subscription.updateDetails(request.toEntity(TEMP_USER_ID));
+
+        subscription.updateDetails(
+                request.toEntity(CurrentUser.id())
+        );
+
         return SubscriptionResponse.from(subscription);
     }
 
+    // 구독 상태 변경
     @Transactional
     public SubscriptionResponse changeStatus(Long id, SubscriptionStatus status) {
         if (status != SubscriptionStatus.CANCELED) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
+
         Subscription subscription = lockOwned(id);
         LocalDate date = today();
+
         recordDue(subscription, date);
         subscription.cancel(date);
+
         return SubscriptionResponse.from(subscription);
     }
 
+    // 구독 삭제
     @Transactional
     public void delete(Long id) {
         Subscription subscription = lockOwned(id);
+
         paymentRepository.deleteAllBySubscriptionId(id);
         paymentRepository.flush();
+
         subscriptionRepository.delete(subscription);
     }
 
+    // 구독 결제 내역 조회
     public List<PaymentResponse> payments(Long id) {
         findOwned(id);
+
         return paymentRepository.findTop3BySubscriptionIdOrderByPaymentDateDesc(id)
-                .stream().map(PaymentResponse::from).toList();
+                .stream()
+                .map(PaymentResponse::from)
+                .toList();
     }
 
+    // 로그인 회원이 소유한 구독의 결제 기록 처리
     @Transactional
     public void recordDue(Long id, LocalDate date) {
-        subscriptionRepository.findLockedById(id)
-                .ifPresent(subscription -> recordDue(subscription, date));
+        subscriptionRepository.findLockedByIdAndUserId(
+                id, CurrentUser.id()
+        ).ifPresent(subscription -> recordDue(subscription, date));
     }
 
+    // 결제 예정일이 지난 구독의 결제 내역 생성
     private void recordDue(Subscription subscription, LocalDate date) {
         if (subscription.getStatus() != SubscriptionStatus.ACTIVE) {
             return;
         }
+
         while (subscription.getNextPaymentDate().isBefore(date)) {
             if (!paymentRepository.existsBySubscriptionIdAndPaymentDate(
-                    subscription.getId(), subscription.getNextPaymentDate())) {
+                    subscription.getId(),
+                    subscription.getNextPaymentDate())) {
+
                 paymentRepository.save(new Payment(subscription));
             }
+
             subscription.advancePaymentDate();
         }
     }
 
+    // 본인 구독만 조회
     private Subscription findOwned(Long id) {
-        return subscriptionRepository.findByIdAndUserId(id, TEMP_USER_ID)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return subscriptionRepository.findByIdAndUserId(
+                id, CurrentUser.id()
+        ).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
+    // 본인 구독만 잠금 후 조회
     private Subscription lockOwned(Long id) {
-        return subscriptionRepository.findLockedByIdAndUserId(id, TEMP_USER_ID)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return subscriptionRepository.findLockedByIdAndUserId(
+                id, CurrentUser.id()
+        ).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
     static LocalDate today() {

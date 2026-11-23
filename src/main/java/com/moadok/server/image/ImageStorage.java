@@ -81,6 +81,15 @@ public class ImageStorage {
         return new FileSystemResource(path);
     }
 
+    /** Deletes an unreferenced image after its owning profile is deleted. */
+    public void delete(UUID id) {
+        try {
+            Files.deleteIfExists(path(id));
+        } catch (IOException e) {
+            throw new IllegalStateException("프로필 이미지 파일 삭제 실패", e);
+        }
+    }
+
     private Path path(UUID id) {
         return directory.resolve(id + ".png");
     }
