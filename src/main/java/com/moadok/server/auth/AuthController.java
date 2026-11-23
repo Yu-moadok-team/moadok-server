@@ -3,6 +3,7 @@ package com.moadok.server.auth;
 import com.moadok.server.auth.AuthDtos.AuthResponse;
 import com.moadok.server.auth.AuthDtos.LoginRequest;
 import com.moadok.server.auth.AuthDtos.RefreshRequest;
+import com.moadok.server.auth.AuthDtos.GoogleLoginRequest;
 import com.moadok.server.auth.AuthDtos.SignUpRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -39,5 +40,10 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout() {
         service.logout(CurrentUser.id());
+    }
+  
+    @PostMapping("/google")
+    public AuthResponse google(@Valid @RequestBody GoogleLoginRequest request) {
+        return service.google(request);
     }
 }
