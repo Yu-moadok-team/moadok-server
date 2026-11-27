@@ -47,4 +47,12 @@ public class Payment {
         this.amount = subscription.getAmount();
         this.category = subscription.getCategory();
     }
+
+    // 메일 자동 등록 시 이미 결제된 내역 (결제일·금액은 메일 기준)
+    public Payment(Subscription subscription, LocalDate paymentDate, long amount) {
+        this.subscription = subscription;
+        this.paymentDate = paymentDate;
+        this.amount = amount;
+        this.category = subscription.getCategory();
+    }
 }
