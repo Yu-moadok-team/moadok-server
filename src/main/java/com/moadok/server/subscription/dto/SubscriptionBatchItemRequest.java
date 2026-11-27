@@ -4,14 +4,18 @@ import com.moadok.server.subscription.domain.BillingCycle;
 import com.moadok.server.subscription.domain.Category;
 import com.moadok.server.subscription.domain.Subscription;
 import com.moadok.server.subscription.domain.SubscriptionSource;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.PastOrPresent;
 import java.time.LocalDate;
+import java.util.List;
 
-// 일괄 저장 항목  결제 수단,시작일,메모는 자동 등록 단계에서 받지 않음
+// 일괄 저장 항목  시작일,메모는 자동 등록 단계에서 받지 않음
+// 결제 수단과 지난 결제 내역은 메일에서 찾은 경우에만 옴 (없으면 null / 빈 목록)
 public record SubscriptionBatchItemRequest(
 
         @NotBlank(message = "필수 항목입니다")
@@ -35,8 +39,31 @@ public record SubscriptionBatchItemRequest(
         @FutureOrPresent(message = "다음 결제일은 오늘 이후여야 합니다")
         LocalDate nextPaymentDate,
 
-        Category category
+        Category category,
+
+        @Size(max = 30, message = "결제 수단은 30자 이하여야 합니다")
+        String paymentMethod,
+
+        // 메일로 확인한 지난 결제. 등록일 이전 지출이 월별 통계에 들어가도록 결제 내역으로 저장
+        @Size(max = 24, message = "지난 결제 내역이 너무 많습니다")
+        List<@NotNull @Valid PastPayment> pastPayments
 ) {
+
+    public record PastPayment(
+            @NotNull(message = "필수 항목입니다")
+            @PastOrPresent(message = "지난 결제일은 오늘 이전이어야 합니다")
+            LocalDate paymentDate,
+
+            @NotNull(message = "필수 항목입니다")
+            @Positive(message = "금액은 1 이상이어야 합니다")
+            Long amount
+    ) {
+    }
+
+    public List<PastPayment> pastPaymentsOrEmpty() {
+        return pastPayments == null ? List.of() : pastPayments;
+    }
+
 
     // 자동 등록 항목을 엔티티로 변환. source는 항상 GMAIL
     public Subscription toEntity(Long userId) {
@@ -48,6 +75,7 @@ public record SubscriptionBatchItemRequest(
                 .amount(amount)
                 .billingCycle(billingCycle)
                 .nextPaymentDate(nextPaymentDate)
+                .paymentMethod(blankToNull(paymentMethod))
                 .category(category)
                 .source(SubscriptionSource.GMAIL)
                 .build();

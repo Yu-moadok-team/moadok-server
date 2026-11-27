@@ -7,6 +7,7 @@ import com.moadok.server.subscription.domain.Payment;
 import com.moadok.server.subscription.domain.Subscription;
 import com.moadok.server.subscription.domain.SubscriptionStatus;
 import com.moadok.server.subscription.dto.PaymentResponse;
+import com.moadok.server.subscription.dto.SubscriptionBatchItemRequest;
 import com.moadok.server.subscription.dto.SubscriptionBatchRequest;
 import com.moadok.server.subscription.dto.SubscriptionBatchResponse;
 import com.moadok.server.subscription.dto.SubscriptionCreateRequest;
@@ -16,7 +17,9 @@ import com.moadok.server.subscription.repository.SubscriptionRepository;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -52,6 +55,18 @@ public class SubscriptionService {
                 .toList();
 
         List<Subscription> saved = subscriptionRepository.saveAll(entities);
+
+        // 메일에서 확인한 지난 결제를 결제 내역으로 저장 → 등록 전 지출도 이번 달·지난달 통계에 반영
+        LocalDate today = today();
+        for (int i = 0; i < saved.size(); i++) {
+            Subscription subscription = saved.get(i);
+            Set<LocalDate> dates = new HashSet<>();   // 같은 날 결제는 1건 (DB 유니크 제약과 동일)
+            for (SubscriptionBatchItemRequest.PastPayment past : request.subscriptions().get(i).pastPaymentsOrEmpty()) {
+                if (!past.paymentDate().isAfter(today) && dates.add(past.paymentDate())) {
+                    paymentRepository.save(new Payment(subscription, past.paymentDate(), past.amount()));
+                }
+            }
+        }
 
         return SubscriptionBatchResponse.from(saved);
     }
