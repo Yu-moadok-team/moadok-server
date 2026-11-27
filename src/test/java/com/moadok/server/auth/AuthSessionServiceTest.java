@@ -28,7 +28,7 @@ class AuthSessionServiceTest {
         sessions = mock(RefreshSessionRepository.class);
         jwt = mock(JwtService.class);
         service = new AuthService(users, sessions,
-                mock(PasswordEncoder.class), jwt, mock(ProfileService.class));
+                mock(PasswordEncoder.class), jwt, mock(GoogleIdentityVerifier.class), mock(ProfileService.class));
     }
 
     @Test
