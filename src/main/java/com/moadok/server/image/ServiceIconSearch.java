@@ -24,7 +24,19 @@ public class ServiceIconSearch {
         this.json = json;
     }
 
+    /** 지원 서비스면 확인된 아이콘(verified=true)을 1순위로, 그 뒤에 Commons 검색 결과(최대 5개) */
     List<Icon> find(String name) {
+        List<Icon> results = new ArrayList<>();
+        KnownServiceIcons.find(name).ifPresent(results::add);
+        for (Icon icon : search(name)) {
+            if (results.stream().noneMatch(known -> known.imageUrl().equals(icon.imageUrl()))) {
+                results.add(icon);
+            }
+        }
+        return List.copyOf(results);
+    }
+
+    List<Icon> search(String name) {
         String keywords = name.replaceAll("[^\\p{L}\\p{N}]+", " ").strip();
         URI uri = UriComponentsBuilder.fromUriString(COMMONS_API)
                 .queryParam("action", "query")
@@ -65,13 +77,14 @@ public class ServiceIconSearch {
                     || thumbnail.startsWith("https://thumb.wikimedia.org/"))
                     && source.startsWith("https://commons.wikimedia.org/")) {
                 results.add(new RankedIcon(page.path("index").asInt(Integer.MAX_VALUE),
-                        new Icon(thumbnail, source)));
+                        new Icon(thumbnail, source, false)));
             }
         }
         return results.stream().sorted(Comparator.comparingInt(RankedIcon::index))
                 .map(RankedIcon::icon).toList();
     }
 
-    public record Icon(String imageUrl, String sourceUrl) {}
+    /** verified: 모아독이 확인한 지원 서비스 아이콘이면 true (앱이 자동 선택), 검색 결과면 false */
+    public record Icon(String imageUrl, String sourceUrl, boolean verified) {}
     private record RankedIcon(int index, Icon icon) {}
 }

@@ -1,5 +1,6 @@
 package com.moadok.server.subscription.dto;
 
+import com.moadok.server.image.KnownServiceIcons;
 import com.moadok.server.subscription.domain.BillingCycle;
 import com.moadok.server.subscription.domain.Category;
 import com.moadok.server.subscription.domain.Subscription;
@@ -30,7 +31,8 @@ public record SubscriptionResponse(
         return new SubscriptionResponse(
                 s.getId(),
                 s.getServiceName(),
-                s.getIconUrl(),
+                // FN-23: 아이콘을 고르지 않은 지원 서비스는 확인된 기본 아이콘으로 표시
+                s.getIconUrl() != null ? s.getIconUrl() : KnownServiceIcons.urlFor(s.getServiceName()),
                 s.getCurrency(),
                 s.getAmount(),
                 s.getBillingCycle(),
