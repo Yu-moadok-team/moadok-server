@@ -118,10 +118,16 @@ spring:
   datasource:
     username: root            # 본인 DB 사용자
     password: <본인 비밀번호>
+
+moadok:
+  auth:
+    jwt-secret: <32바이트 이상 임의 문자열>     # FN-01 JWT 서명용
+    google-client-id: <웹 OAuth 클라이언트 ID>  # FN-02 Google 로그인
 ```
 
 - `application-secret.yml`과 `.env`는 **git에 올라가지 않습니다**(.gitignore). 예시 파일(`.example`)에는 실제 값을 넣지 마세요.
 - DB 주소(`jdbc:mysql://localhost:3306/moadok`)는 `application.yml`에 있고, `application.yml`이 `optional:classpath:application-secret.yml`을 불러옵니다.
+- **불러온 `application-secret.yml`이 `application.yml`보다 우선**합니다. 그래서 `jwt-secret`을 이 파일에 넣으면 `MOADOK_JWT_SECRET` 환경 변수는 쓰이지 않습니다(이 파일에 값이 없을 때만 환경 변수 사용).
 
 ### 5. IntelliJ에서 실행
 
