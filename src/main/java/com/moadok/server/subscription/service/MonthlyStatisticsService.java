@@ -1,6 +1,7 @@
 package com.moadok.server.subscription.service;
 
 import com.moadok.server.auth.CurrentUser;
+import com.moadok.server.exchange.ExchangeRateService;
 import com.moadok.server.subscription.domain.Category;
 import com.moadok.server.subscription.domain.Payment;
 import com.moadok.server.subscription.domain.Subscription;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MonthlyStatisticsService {
     private final SubscriptionRepository subscriptions;
     private final PaymentRepository payments;
+    private final ExchangeRateService exchangeRates;
 
     public MonthlyStatisticsResponse calculate(YearMonth month) {
         Long userId = CurrentUser.id();
@@ -46,36 +48,44 @@ public class MonthlyStatisticsService {
             counts.merge(subscription.getCategory(), 1L, Long::sum);
         }
 
-        long total = 0;
-        long previous = 0;
+        Totals totals = new Totals();
         Map<Category, Long> amounts = new EnumMap<>(Category.class);
         Set<Occurrence> recorded = new HashSet<>();
         for (Payment payment : payments.findAllBySubscriptionUserIdAndPaymentDateGreaterThanEqualAndPaymentDateLessThan(
                 userId, start, end)) {
-            Long id = payment.getSubscription().getId();
+            Subscription subscription = payment.getSubscription();
             LocalDate date = payment.getPaymentDate();
-            recorded.add(new Occurrence(id, date));
+            recorded.add(new Occurrence(subscription.getId(), date));
+            Long krw = totals.krw(payment.getAmount(), subscription.getCurrency(), date);
+            if (krw == null) {
+                continue;
+            }
             if (date.isBefore(monthStart)) {
-                previous += payment.getAmount();
+                totals.previous += krw;
             } else {
-                total += payment.getAmount();
-                if (activeIds.contains(id)) {
-                    amounts.merge(payment.getCategory(), payment.getAmount(), Long::sum);
+                totals.current += krw;
+                if (activeIds.contains(subscription.getId())) {
+                    amounts.merge(payment.getCategory(), krw, Long::sum);
                 }
             }
         }
 
+        // 아직 결제 내역이 없는 예정 결제 (오늘 이후는 최신 환율로 환산)
         for (Subscription subscription : active) {
             for (LocalDate date = subscription.getNextPaymentDate(); date.isBefore(end);
                     date = subscription.followingPaymentDate(date)) {
                 if (date.isBefore(start) || recorded.contains(new Occurrence(subscription.getId(), date))) {
                     continue;
                 }
+                Long krw = totals.krw(subscription.getAmount(), subscription.getCurrency(), date);
+                if (krw == null) {
+                    continue;
+                }
                 if (date.isBefore(monthStart)) {
-                    previous += subscription.getAmount();
+                    totals.previous += krw;
                 } else {
-                    total += subscription.getAmount();
-                    amounts.merge(subscription.getCategory(), subscription.getAmount(), Long::sum);
+                    totals.current += krw;
+                    amounts.merge(subscription.getCategory(), krw, Long::sum);
                 }
             }
         }
@@ -89,8 +99,11 @@ public class MonthlyStatisticsService {
                     ratio(amount, categoryTotal), ratio(count, active.size())));
         }
 
-        BigDecimal changeRate = previous == 0 ? null : ratio(total - previous, previous);
-        return new MonthlyStatisticsResponse(month.toString(), total, changeRate, List.copyOf(categories));
+        BigDecimal changeRate = totals.previous == 0 ? null
+                : ratio(totals.current - totals.previous, totals.previous);
+        return new MonthlyStatisticsResponse(month.toString(), ExchangeRateService.KRW,
+                totals.current, totals.previous, changeRate, totals.converted, totals.unconverted,
+                List.copyOf(categories));
     }
 
     private static BigDecimal ratio(long numerator, long denominator) {
@@ -102,4 +115,27 @@ public class MonthlyStatisticsService {
     }
 
     private record Occurrence(Long subscriptionId, LocalDate date) {}
+
+    /** 원화 합계와 환산 여부 집계 */
+    private final class Totals {
+        long current;
+        long previous;
+        boolean converted;
+        int unconverted;
+
+        /** 원화 금액. 환율을 구할 수 없으면 null (합계에서 제외하고 건수만 셈) */
+        Long krw(long amount, String currency, LocalDate date) {
+            boolean foreign = currency != null && !ExchangeRateService.KRW.equalsIgnoreCase(currency.strip());
+            if (!foreign) {
+                return amount;
+            }
+            Long krw = exchangeRates.toKrw(amount, currency, date).orElse(null);
+            if (krw == null) {
+                unconverted++;
+            } else {
+                converted = true;
+            }
+            return krw;
+        }
+    }
 }
