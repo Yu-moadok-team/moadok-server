@@ -61,4 +61,27 @@ class AccountDeletionServiceTest {
         verifyNoInteractions(parties, subscriptions, payments, profiles, sessions);
         verify(users, never()).delete(any());
     }
+
+    @Test
+    void cleansUpUploadedIconsAfterDeletingSubscriptions() {
+        Long id = 8L;
+        java.util.UUID icon = java.util.UUID.fromString("3f2b0c1e-0000-4000-8000-000000000001");
+        Subscription uploaded = mock(Subscription.class);
+        Subscription external = mock(Subscription.class);
+        when(uploaded.getId()).thenReturn(31L);
+        when(uploaded.getIconUrl()).thenReturn("/api/images/" + icon);
+        when(external.getId()).thenReturn(32L);
+        when(external.getIconUrl()).thenReturn("https://thumb.wikimedia.org/netflix.png");
+        when(users.findById(id)).thenReturn(Optional.of(mock(UserAccount.class)));
+        when(subscriptions.findAllByUserIdOrderByNextPaymentDateAscIdAsc(id)).thenReturn(List.of(uploaded, external));
+
+        service.deleteAccount(id);
+
+        // 구독·프로필을 모두 지운 뒤에 정리 (참조 확인이 정확하도록), 외부 아이콘은 대상 아님
+        InOrder sequence = inOrder(subscriptions, profiles);
+        sequence.verify(subscriptions).flush();
+        sequence.verify(profiles).deleteForUser(id);
+        sequence.verify(profiles).deleteUploadedImageIfUnused(icon);
+        verify(profiles, times(1)).deleteUploadedImageIfUnused(org.mockito.ArgumentMatchers.any());
+    }
 }

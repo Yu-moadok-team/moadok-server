@@ -3,6 +3,8 @@ package com.moadok.server.subscription.service;
 import com.moadok.server.auth.CurrentUser;
 import com.moadok.server.common.exception.BusinessException;
 import com.moadok.server.common.exception.ErrorCode;
+import com.moadok.server.image.UploadedImages;
+import com.moadok.server.profile.ProfileService;
 import com.moadok.server.subscription.domain.Payment;
 import com.moadok.server.subscription.domain.Subscription;
 import com.moadok.server.subscription.domain.SubscriptionStatus;
@@ -32,6 +34,8 @@ public class SubscriptionService {
 
     private final SubscriptionRepository subscriptionRepository;
     private final PaymentRepository paymentRepository;
+    // 직접 올린 아이콘(FN-23)을 바꾸거나 구독을 지우면 더 이상 쓰지 않는 이미지 파일 정리
+    private final ProfileService images;
 
     // 구독 생성
     @Transactional
@@ -98,9 +102,11 @@ public class SubscriptionService {
 
         recordDue(subscription, today());
 
+        String previousIcon = subscription.getIconUrl();
         subscription.updateDetails(
                 request.toEntity(CurrentUser.id())
         );
+        cleanUpReplacedIcon(previousIcon, subscription.getIconUrl());
 
         return SubscriptionResponse.from(subscription);
     }
@@ -129,7 +135,19 @@ public class SubscriptionService {
         paymentRepository.deleteAllBySubscriptionId(id);
         paymentRepository.flush();
 
+        String icon = subscription.getIconUrl();
         subscriptionRepository.delete(subscription);
+        cleanUpReplacedIcon(icon, null);
+    }
+
+    /** 이전 아이콘이 우리 서버에 올린 이미지이고 새 아이콘과 다르면, 아무도 쓰지 않을 때 파일 삭제 */
+    private void cleanUpReplacedIcon(String previousIcon, String currentIcon) {
+        UploadedImages.idOf(previousIcon)
+                .filter(id -> !id.equals(UploadedImages.idOf(currentIcon).orElse(null)))
+                .ifPresent(id -> {
+                    subscriptionRepository.flush();   // 참조 확인이 바뀐 주소를 보도록
+                    images.deleteUploadedImageIfUnused(id);
+                });
     }
 
     // 구독 결제 내역 조회

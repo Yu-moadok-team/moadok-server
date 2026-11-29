@@ -2,6 +2,9 @@
 package com.moadok.server.subscription.service;
 
 import com.moadok.server.exchange.ExchangeRateService;
+import com.moadok.server.profile.ProfileService;
+import com.moadok.server.subscription.dto.SubscriptionCreateRequest;
+import java.util.UUID;
 import com.moadok.server.subscription.domain.BillingCycle;
 import com.moadok.server.subscription.domain.Category;
 import com.moadok.server.subscription.domain.Payment;
@@ -71,7 +74,7 @@ class SubscriptionWorkTest {
                 .thenReturn(Optional.of(subscription));
 
         SubscriptionService service =
-                new SubscriptionService(subscriptions, payments);
+                new SubscriptionService(subscriptions, payments, mock(ProfileService.class));
 
         LocalDate date = LocalDate.of(2026, 3, 1);
 
@@ -250,5 +253,58 @@ class SubscriptionWorkTest {
                 .category(Category.VIDEO)
                 .source(SubscriptionSource.MANUAL)
                 .build();
+    }
+
+    // ---- 직접 올린 아이콘 정리 (FN-23) ----
+
+    private static final UUID OLD_ICON = UUID.fromString("11111111-1111-4111-8111-111111111111");
+    private static final UUID NEW_ICON = UUID.fromString("22222222-2222-4222-8222-222222222222");
+
+    private Subscription withIcon(String iconUrl) {
+        return Subscription.builder()
+                .userId(1L).serviceName("My Gym").iconUrl(iconUrl).amount(50_000L)
+                .nextPaymentDate(LocalDate.now().plusDays(10)).billingCycle(BillingCycle.MONTHLY)
+                .category(Category.ETC).source(SubscriptionSource.MANUAL).build();
+    }
+
+    private SubscriptionCreateRequest request(String iconUrl) {
+        return new SubscriptionCreateRequest("My Gym", iconUrl, "KRW", 50_000L, BillingCycle.MONTHLY,
+                LocalDate.now().plusDays(10), null, null, Category.ETC, null);
+    }
+
+    @Test
+    void replacingUploadedIconCleansUpOldFile() {
+        ProfileService images = mock(ProfileService.class);
+        when(subscriptions.findLockedByIdAndUserId(1L, 1L)).thenReturn(Optional.of(withIcon("/api/images/" + OLD_ICON)));
+
+        new SubscriptionService(subscriptions, payments, images).update(1L, request("/api/images/" + NEW_ICON));
+
+        verify(subscriptions).flush();
+        verify(images).deleteUploadedImageIfUnused(OLD_ICON);
+        verify(images, never()).deleteUploadedImageIfUnused(NEW_ICON);
+    }
+
+    @Test
+    void keepingSameIconOrExternalIconCleansUpNothing() {
+        ProfileService images = mock(ProfileService.class);
+        SubscriptionService service = new SubscriptionService(subscriptions, payments, images);
+
+        when(subscriptions.findLockedByIdAndUserId(1L, 1L)).thenReturn(Optional.of(withIcon("/api/images/" + OLD_ICON)));
+        service.update(1L, request("/api/images/" + OLD_ICON));
+
+        when(subscriptions.findLockedByIdAndUserId(1L, 1L)).thenReturn(Optional.of(withIcon("https://thumb.wikimedia.org/a.png")));
+        service.update(1L, request(null));
+
+        verify(images, never()).deleteUploadedImageIfUnused(any());
+    }
+
+    @Test
+    void deletingSubscriptionCleansUpUploadedIcon() {
+        ProfileService images = mock(ProfileService.class);
+        when(subscriptions.findLockedByIdAndUserId(1L, 1L)).thenReturn(Optional.of(withIcon("/api/images/" + OLD_ICON)));
+
+        new SubscriptionService(subscriptions, payments, images).delete(1L);
+
+        verify(images).deleteUploadedImageIfUnused(OLD_ICON);
     }
 }

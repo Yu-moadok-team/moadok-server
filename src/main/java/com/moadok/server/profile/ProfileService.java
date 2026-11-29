@@ -37,7 +37,7 @@ public class ProfileService {
         Profile saved = profiles.save(new Profile(userId, name, imageId));
         if (previous != null && !Objects.equals(previous, imageId)) {
             profiles.flush();
-            deleteImageIfUnused(previous);
+            deleteUploadedImageIfUnused(previous);
         }
         return saved;
     }
@@ -49,13 +49,17 @@ public class ProfileService {
             profiles.delete(profile);
             profiles.flush();
             if (imageId != null) {
-                deleteImageIfUnused(imageId);
+                deleteUploadedImageIfUnused(imageId);
             }
         });
     }
 
-    /** 다른 프로필·구독 아이콘이 참조하지 않으면 DB 커밋이 끝난 뒤 파일 삭제 */
-    private void deleteImageIfUnused(UUID imageId) {
+    /**
+     * 업로드 이미지(프로필 사진·구독 아이콘 공통)를 다른 프로필·구독 아이콘이 참조하지 않으면 DB 커밋이 끝난 뒤 파일 삭제.
+     * 이미지 주소는 공개라 다른 사용자가 같은 id 를 쓰고 있을 수 있으므로 반드시 참조를 확인한다.
+     * 호출 전에 변경(삭제·주소 교체)을 flush 해야 참조 확인이 정확하다.
+     */
+    public void deleteUploadedImageIfUnused(UUID imageId) {
         if (profiles.countByImageId(imageId) > 0
                 || subscriptions.existsByIconUrlContaining(imageId.toString())) {
             return;
