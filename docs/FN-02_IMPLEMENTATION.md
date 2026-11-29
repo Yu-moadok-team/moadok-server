@@ -8,8 +8,9 @@
 - 기존 이메일·비밀번호 회원과 동일 이메일일 경우 **자동 연결하지 않음**. 명시적 계정 연결 기능은 별도 기획 필요
 
 ## 로컬 설정
-FN-01의 `MOADOK_JWT_SECRET` 및 MySQL 설정이 필요하며, FN-02의 Google ID 토큰 대상
-OAuth 웹 클라이언트 ID를 `MOADOK_GOOGLE_CLIENT_ID`로 설정합니다.
+FN-01의 JWT 비밀값 및 MySQL 설정이 필요하며, FN-02의 Google ID 토큰 대상
+OAuth 웹 클라이언트 ID를 `application-secret.yml`의 `moadok.auth.google-client-id`에 설정합니다.
+(이 파일이 `application.yml`보다 우선하므로, 값이 없을 때만 `MOADOK_JWT_SECRET`·`MOADOK_GOOGLE_CLIENT_ID` 환경 변수를 사용)
 
 ```powershell
 $env:MOADOK_GOOGLE_CLIENT_ID = "<실제 FE1과 합의한 웹 OAuth 클라이언트 ID>"

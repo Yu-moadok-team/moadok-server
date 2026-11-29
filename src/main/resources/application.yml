@@ -12,7 +12,9 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: true
-# FN-01: 액세스 JWT 서명용 비밀값은 환경 변수로만 주입합니다.
+# FN-01: 액세스 JWT 서명용 비밀값(32바이트 이상). 실제 값은 application-secret.yml 의 moadok.auth.jwt-secret 에 넣습니다.
+#        import 된 application-secret.yml 이 이 파일보다 우선하므로, 그 파일에 값이 있으면 MOADOK_JWT_SECRET 환경 변수는 쓰이지 않습니다.
+#        (application-secret.yml 에 값이 없을 때만 아래 환경 변수 값을 사용)
 moadok:
   auth:
     jwt-secret: ${MOADOK_JWT_SECRET:}
