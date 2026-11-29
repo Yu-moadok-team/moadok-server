@@ -61,8 +61,9 @@ class SubscriptionWorkTest {
                 BillingCycle.MONTHLY
         );
 
-        // 로그인 회원 ID까지 확인하는 저장소 메서드로 변경
-        when(subscriptions.findLockedByIdAndUserId(1L, 1L))
+        // 스케줄러 스레드처럼 로그인 정보가 없는 상황에서도 기록되어야 함
+        SecurityContextHolder.clearContext();
+        when(subscriptions.findLockedById(1L))
                 .thenReturn(Optional.of(subscription));
 
         SubscriptionService service =

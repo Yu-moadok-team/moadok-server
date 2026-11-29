@@ -142,12 +142,13 @@ public class SubscriptionService {
                 .toList();
     }
 
-    // 로그인 회원이 소유한 구독의 결제 기록 처리
+    // 스케줄러(PaymentSchedule) 전용: 결제일이 지난 구독의 결제 기록 처리
+    // 스케줄러 스레드에는 로그인 사용자가 없으므로 소유자 조건 없이 조회합니다.
+    // 사용자 요청 경로에서는 호출하지 마세요 (소유권 검증이 없습니다).
     @Transactional
     public void recordDue(Long id, LocalDate date) {
-        subscriptionRepository.findLockedByIdAndUserId(
-                id, CurrentUser.id()
-        ).ifPresent(subscription -> recordDue(subscription, date));
+        subscriptionRepository.findLockedById(id)
+                .ifPresent(subscription -> recordDue(subscription, date));
     }
 
     // 결제 예정일이 지난 구독의 결제 내역 생성
