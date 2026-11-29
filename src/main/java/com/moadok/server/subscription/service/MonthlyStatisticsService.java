@@ -8,6 +8,7 @@ import com.moadok.server.subscription.domain.Subscription;
 import com.moadok.server.subscription.domain.SubscriptionStatus;
 import com.moadok.server.subscription.dto.MonthlyStatisticsResponse;
 import com.moadok.server.subscription.dto.MonthlyStatisticsResponse.CategoryBreakdown;
+import com.moadok.server.subscription.dto.MonthlyStatisticsResponse.SubscriptionBreakdown;
 import com.moadok.server.subscription.repository.PaymentRepository;
 import com.moadok.server.subscription.repository.SubscriptionRepository;
 import java.math.BigDecimal;
@@ -17,6 +18,7 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -64,6 +66,7 @@ public class MonthlyStatisticsService {
                 totals.previous += krw;
             } else {
                 totals.current += krw;
+                totals.add(subscription, payment.getAmount(), krw);
                 if (activeIds.contains(subscription.getId())) {
                     amounts.merge(payment.getCategory(), krw, Long::sum);
                 }
@@ -85,6 +88,7 @@ public class MonthlyStatisticsService {
                     totals.previous += krw;
                 } else {
                     totals.current += krw;
+                    totals.add(subscription, subscription.getAmount(), krw);
                     amounts.merge(subscription.getCategory(), krw, Long::sum);
                 }
             }
@@ -103,7 +107,7 @@ public class MonthlyStatisticsService {
                 : ratio(totals.current - totals.previous, totals.previous);
         return new MonthlyStatisticsResponse(month.toString(), ExchangeRateService.KRW,
                 totals.current, totals.previous, changeRate, totals.converted, totals.unconverted,
-                List.copyOf(categories));
+                List.copyOf(categories), totals.subscriptions());
     }
 
     private static BigDecimal ratio(long numerator, long denominator) {
@@ -122,6 +126,24 @@ public class MonthlyStatisticsService {
         long previous;
         boolean converted;
         int unconverted;
+        /** 이번 달 구독별 결제 횟수·원래 금액·원화 금액 (순수 지출의 파티 정산 환산용) */
+        private final Map<Long, long[]> bySubscription = new LinkedHashMap<>();
+        private final Map<Long, String> currencies = new LinkedHashMap<>();
+
+        void add(Subscription subscription, long amount, long krw) {
+            long[] sums = bySubscription.computeIfAbsent(subscription.getId(), id -> new long[3]);
+            sums[0]++;
+            sums[1] += amount;
+            sums[2] += krw;
+            currencies.put(subscription.getId(), subscription.getCurrency());
+        }
+
+        List<SubscriptionBreakdown> subscriptions() {
+            return bySubscription.entrySet().stream()
+                    .map(e -> new SubscriptionBreakdown(e.getKey(), currencies.get(e.getKey()),
+                            (int) e.getValue()[0], e.getValue()[1], e.getValue()[2]))
+                    .toList();
+        }
 
         /** 원화 금액. 환율을 구할 수 없으면 null (합계에서 제외하고 건수만 셈) */
         Long krw(long amount, String currency, LocalDate date) {
