@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProfileController {
     private final ProfileRepository profiles;
     private final ImageStorage images;
+    private final ProfileService profileService;
 
     @GetMapping
     public ProfileResponse get(Principal principal) {
@@ -35,7 +36,8 @@ public class ProfileController {
         if (request.imageId() != null) {
             images.read(request.imageId());
         }
-        Profile profile = profiles.save(new Profile(id, request.name().strip(), request.imageId()));
+        // 사진을 바꾸거나 지우면 이전 사진 파일 정리 (FN-20)
+        Profile profile = profileService.update(id, request.name().strip(), request.imageId());
         return ProfileResponse.from(profile);
     }
 

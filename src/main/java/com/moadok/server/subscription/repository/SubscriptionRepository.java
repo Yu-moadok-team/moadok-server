@@ -32,4 +32,7 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Subscription> findLockedById(Long id);
+
+    /** 업로드 이미지(/api/images/{id})를 아이콘으로 쓰는 구독이 있는지. 이미지 파일 삭제 전 확인용 */
+    boolean existsByIconUrlContaining(String imageId);
 }
