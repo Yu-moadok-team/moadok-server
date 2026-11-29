@@ -23,6 +23,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.moadok.server.subscription.dto.MonthlyStatisticsResponse;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -177,6 +179,8 @@ class SubscriptionWorkTest {
                 .source(SubscriptionSource.MANUAL)
                 .build();
         Subscription krw = subscription(LocalDate.of(2026, 12, 20), BillingCycle.MONTHLY);
+        ReflectionTestUtils.setField(usd, "id", 10L);
+        ReflectionTestUtils.setField(krw, "id", 20L);
 
         when(subscriptions.findAllByUserIdAndStatusOrderByNextPaymentDateAscIdAsc(
                 1L, SubscriptionStatus.ACTIVE
@@ -200,6 +204,11 @@ class SubscriptionWorkTest {
         assertEquals(0, response.unconvertedCount());
         // KRW 금액은 환율 서비스를 거치지 않음
         verify(rates, never()).toKrw(anyLong(), eq("KRW"), any());
+        // 구독별 내역: 앱이 파티 정산 금액을 같은 환율로 환산하는 데 사용 (합 = totalAmount)
+        assertEquals(List.of(
+                new MonthlyStatisticsResponse.SubscriptionBreakdown(10L, "USD", 1, 20, 29_000),
+                new MonthlyStatisticsResponse.SubscriptionBreakdown(20L, "KRW", 1, 1_000, 1_000)
+        ), response.subscriptions());
     }
 
     @Test
