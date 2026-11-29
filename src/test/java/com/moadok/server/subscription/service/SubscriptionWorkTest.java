@@ -1,6 +1,7 @@
 
 package com.moadok.server.subscription.service;
 
+import com.moadok.server.exchange.ExchangeRateService;
 import com.moadok.server.subscription.domain.BillingCycle;
 import com.moadok.server.subscription.domain.Category;
 import com.moadok.server.subscription.domain.Payment;
@@ -24,6 +25,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class SubscriptionWorkTest {
@@ -139,7 +141,7 @@ class SubscriptionWorkTest {
         )).thenReturn(List.of(new Payment(historical)));
 
         var response = new MonthlyStatisticsService(
-                subscriptions, payments
+                subscriptions, payments, mock(ExchangeRateService.class)
         ).calculate(YearMonth.of(2026, 11));
 
         assertEquals(3000, response.totalAmount());
@@ -160,6 +162,70 @@ class SubscriptionWorkTest {
                 new BigDecimal("100.00"),
                 category.amountRatio()
         );
+    }
+
+    @Test
+    void convertsForeignPaymentsToKrwAtPaymentDateRate() {
+        Subscription usd = Subscription.builder()
+                .userId(1L)
+                .serviceName("Claude")
+                .currency("USD")
+                .amount(20L)
+                .nextPaymentDate(LocalDate.of(2026, 12, 9))
+                .billingCycle(BillingCycle.MONTHLY)
+                .category(Category.AI)
+                .source(SubscriptionSource.MANUAL)
+                .build();
+        Subscription krw = subscription(LocalDate.of(2026, 12, 20), BillingCycle.MONTHLY);
+
+        when(subscriptions.findAllByUserIdAndStatusOrderByNextPaymentDateAscIdAsc(
+                1L, SubscriptionStatus.ACTIVE
+        )).thenReturn(List.of(usd, krw));
+        // 지난달(11/9) 실제 결제 내역 → 그날 환율, 이번 달(12/9) 예정 결제 → 그 날짜 기준 환율
+        when(payments.findAllBySubscriptionUserIdAndPaymentDateGreaterThanEqualAndPaymentDateLessThan(
+                1L, LocalDate.of(2026, 11, 1), LocalDate.of(2027, 1, 1)
+        )).thenReturn(List.of(new Payment(usd, LocalDate.of(2026, 11, 9), 20L)));
+
+        ExchangeRateService rates = mock(ExchangeRateService.class);
+        when(rates.toKrw(20L, "USD", LocalDate.of(2026, 11, 9))).thenReturn(Optional.of(28_000L));
+        when(rates.toKrw(20L, "USD", LocalDate.of(2026, 12, 9))).thenReturn(Optional.of(29_000L));
+
+        var response = new MonthlyStatisticsService(subscriptions, payments, rates)
+                .calculate(YearMonth.of(2026, 12));
+
+        assertEquals("KRW", response.currency());
+        assertEquals(29_000 + 1_000, response.totalAmount());
+        assertEquals(28_000, response.previousAmount());
+        assertTrue(response.converted());
+        assertEquals(0, response.unconvertedCount());
+        // KRW 금액은 환율 서비스를 거치지 않음
+        verify(rates, never()).toKrw(anyLong(), eq("KRW"), any());
+    }
+
+    @Test
+    void excludesPaymentsWithoutExchangeRate() {
+        Subscription usd = Subscription.builder()
+                .userId(1L)
+                .serviceName("Claude")
+                .currency("USD")
+                .amount(20L)
+                .nextPaymentDate(LocalDate.of(2026, 12, 9))
+                .billingCycle(BillingCycle.MONTHLY)
+                .category(Category.AI)
+                .source(SubscriptionSource.MANUAL)
+                .build();
+        when(subscriptions.findAllByUserIdAndStatusOrderByNextPaymentDateAscIdAsc(
+                1L, SubscriptionStatus.ACTIVE
+        )).thenReturn(List.of(usd));
+        ExchangeRateService rates = mock(ExchangeRateService.class);
+        when(rates.toKrw(anyLong(), any(), any())).thenReturn(Optional.empty());
+
+        var response = new MonthlyStatisticsService(subscriptions, payments, rates)
+                .calculate(YearMonth.of(2026, 12));
+
+        assertEquals(0, response.totalAmount());
+        assertFalse(response.converted());
+        assertEquals(1, response.unconvertedCount());
     }
 
     private static Subscription subscription(
