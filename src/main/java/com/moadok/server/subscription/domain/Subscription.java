@@ -58,6 +58,9 @@ public class Subscription {
 
     private LocalDate startDate;
 
+    // 무료 체험 종료일(= 첫 결제일). 다음 결제일이 이 날짜 이후로 넘어가면 체험이 끝난 것
+    private LocalDate trialEndDate;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Category category;
@@ -82,7 +85,7 @@ public class Subscription {
     private Subscription(Long userId, String serviceName, String iconUrl, String currency,
                          Long amount, BillingCycle billingCycle, LocalDate nextPaymentDate,
                          String paymentMethod, LocalDate startDate, Category category,
-                         String memo, SubscriptionSource source) {
+                         String memo, SubscriptionSource source, LocalDate trialEndDate) {
         this.userId = userId;
         this.serviceName = serviceName;
         this.iconUrl = iconUrl;
@@ -97,6 +100,7 @@ public class Subscription {
         this.status = SubscriptionStatus.ACTIVE;
         this.canceledDate = null;
         this.source = source;
+        this.trialEndDate = trialEndDate;
     }
 
     public void updateDetails(Subscription details) {
@@ -113,6 +117,7 @@ public class Subscription {
         startDate = details.startDate;
         category = details.category;
         memo = details.memo;
+        trialEndDate = details.trialEndDate;
     }
 
     public void cancel(LocalDate date) {

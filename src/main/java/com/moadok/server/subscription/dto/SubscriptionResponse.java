@@ -24,7 +24,8 @@ public record SubscriptionResponse(
         SubscriptionStatus status,
         LocalDate canceledDate,
         SubscriptionSource source,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        LocalDate trialEndDate
 ) {
 
     public static SubscriptionResponse from(Subscription s) {
@@ -44,7 +45,8 @@ public record SubscriptionResponse(
                 s.getStatus(),
                 s.getCanceledDate(),
                 s.getSource(),
-                s.getCreatedAt()
+                s.getCreatedAt(),
+                s.getTrialEndDate()
         );
     }
 }

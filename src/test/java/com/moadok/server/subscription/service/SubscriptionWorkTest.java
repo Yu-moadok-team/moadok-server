@@ -269,7 +269,7 @@ class SubscriptionWorkTest {
 
     private SubscriptionCreateRequest request(String iconUrl) {
         return new SubscriptionCreateRequest("My Gym", iconUrl, "KRW", 50_000L, BillingCycle.MONTHLY,
-                LocalDate.now().plusDays(10), null, null, Category.ETC, null);
+                LocalDate.now().plusDays(10), null, null, Category.ETC, null, null);
     }
 
     @Test
