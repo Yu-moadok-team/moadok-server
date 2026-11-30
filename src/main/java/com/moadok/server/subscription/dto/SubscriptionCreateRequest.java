@@ -44,7 +44,10 @@ public record SubscriptionCreateRequest(
         Category category,
 
         @Size(max = 100, message = "메모는 100자 이하여야 합니다")
-        String memo
+        String memo,
+
+        // 무료 체험 중이면 종료일(= 첫 결제일). 체험이 아니면 null
+        LocalDate trialEndDate
 ) {
 
     // 수동 등록 요청을 엔티티로 변환. 선택 문자열의 ""는 null로 저장
@@ -62,6 +65,7 @@ public record SubscriptionCreateRequest(
                 .category(category)
                 .memo(blankToNull(memo))
                 .source(SubscriptionSource.MANUAL)
+                .trialEndDate(trialEndDate)
                 .build();
     }
 
